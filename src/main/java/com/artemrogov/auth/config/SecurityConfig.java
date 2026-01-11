@@ -2,9 +2,9 @@ package com.artemrogov.auth.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -36,26 +36,25 @@ import static org.springframework.security.config.Customizer.withDefaults;
 @Slf4j
 public class SecurityConfig {
 
-    @Autowired
-    private CustomAuthenticationSuccessHandler customAuthenticationSuccessHandler;
+
+    @Bean
+    @Order(1)
+    public SecurityFilterChain filterChain(HttpSecurity http) {
+        http.csrf(AbstractHttpConfigurer::disable)
+                .securityMatcher("/api/security-test/**")
+                .authorizeHttpRequests(auth-> auth.anyRequest().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(withDefaults()))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .cors(withDefaults());
+        return http.build();
+    }
 
 
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) {
-
-        http.csrf(AbstractHttpConfigurer::disable)
-                .authorizeHttpRequests((authorize) -> {
-                            authorize.requestMatchers("/login/**").permitAll();
-                            authorize.requestMatchers("/result-callback/**").permitAll();
-                            authorize.anyRequest().authenticated();
-                        }
-                )
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(withDefaults()))
-                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .cors(withDefaults())
-                .oauth2Login(oauth -> {
-                    oauth.defaultSuccessUrl("/result-callback/");
-                    oauth.successHandler(customAuthenticationSuccessHandler);
+    @Order(2)
+    public SecurityFilterChain uiFilterChain(HttpSecurity http) {
+        http.oauth2Login(oauth -> {
+                    oauth.defaultSuccessUrl("/result-callback");
                     oauth.userInfoEndpoint(userInfoEndpointConfig -> {
                         userInfoEndpointConfig.oidcUserService(this.oidcUserService());
                     });
@@ -85,6 +84,8 @@ public class SecurityConfig {
                 .build();
     }
 
+
+    //чисто для экспериментов
     private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService() {
         final OidcUserService delegate = new OidcUserService();
 
